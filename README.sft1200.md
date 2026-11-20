@@ -4,7 +4,7 @@
 
 ## Download
 
-Release `v5-sft1200-25.12`, built from source commit `SRC_SHA` (the release
+Release `v5-sft1200-25.12`, built from source commit `3952e04` (the release
 commit only adds the images and this documentation). Both images and the build
 provenance are in `images/`; the release page points at the same tag:
 
