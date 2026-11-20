@@ -424,6 +424,9 @@ static bool siwifi_rx_data_skb(struct siwifi_hw *siwifi_hw, struct siwifi_vif *s
             }
         }
         sta = siwifi_get_sta(siwifi_hw, eth->h_source);
+        if ((!sta || !sta->valid) &&
+            SIWIFI_VIF_TYPE(siwifi_vif) == NL80211_IFTYPE_STATION)
+            sta = siwifi_vif->sta.ap;
         if (sta != NULL && sta->valid) {
             siwifi_rx_sta_stats(sta, rxhdr);
         }

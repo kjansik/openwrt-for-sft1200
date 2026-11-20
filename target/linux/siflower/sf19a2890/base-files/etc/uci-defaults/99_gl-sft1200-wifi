@@ -10,6 +10,11 @@ glinet,gl-sft1200)
 		uci set wireless.default_$radio.ssid='OpenWrt'
 		uci set wireless.default_$radio.encryption='none'
 	done
+	# vht_5g=0 in this build: the 5 GHz radio stays HT40 so an AP and a
+	# STA can share it. VHT80 needs "options sf16a18_fmac vht_5g=1" and
+	# htmode VHT80, see README.sft1200.md.
+	uci -q get wireless.radio0 >/dev/null && uci set wireless.radio0.htmode='HT20'
+	uci -q get wireless.radio1 >/dev/null && uci set wireless.radio1.htmode='HT40'
 	uci commit wireless
 	;;
 esac

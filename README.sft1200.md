@@ -4,18 +4,18 @@
 
 ## Download
 
-Release `v4-sft1200-25.12`, built from source commit `0fdfe4f` (the release
+Release `v5-sft1200-25.12`, built from source commit `SRC_SHA` (the release
 commit only adds the images and this documentation). Both images and the build
 provenance are in `images/`; the release page points at the same tag:
 
-https://codeberg.org/kjansik/openwrt-for-sft1200/releases/tag/v4-sft1200-25.12
+https://codeberg.org/kjansik/openwrt-for-sft1200/releases/tag/v5-sft1200-25.12
 
 - sysupgrade.tar (from a running OpenWrt):
-  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v4-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-sysupgrade.tar
+  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v5-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-sysupgrade.tar
 - factory.img (U-Boot recovery only):
-  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v4-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-factory.img
+  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v5-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-factory.img
 - checksums and provenance:
-  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v4-sft1200-25.12/images/SHA256SUMS
+  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v5-sft1200-25.12/images/SHA256SUMS
   (`*.manifest`, `config.buildinfo`, `feeds.buildinfo`, `version.buildinfo`
   are published next to the images)
 
@@ -29,6 +29,15 @@ from the build tree, although the config asked for it; `travelmate` and `tinc`
 were missing for the same reason. v3 restores all of them. v4 only changes
 the log level of the two txpower-table fallback lines, which are expected on
 this board: no package or behaviour change.
+
+v5 moves the driver to scada's `25.12-sft1200-v5` (`8a8a923f`) and keeps this
+fork's travel-router package set. From V5 it takes the WPA3 external-auth
+fixes, the 802.11r hint, the chanctx leak/reconnect fixes and the real station
+statistics. It does not take the `extras-oc-not-recommended` branch: no CPU
+overclock, no packet steering, no HNAT changes. Only the two 5 GHz repeater
+pieces of that branch are included, as reviewable edits: the `vht_5g` module
+parameter (default 0 here) and the channel-width guard plus in-place chanctx
+resync. travelmate, tinc, WireGuard, LuCI and the provenance files stay.
 
 Verify before flashing: download the two images, the four provenance files and
 `images/SHA256SUMS` from the same ref, put them in one directory and run
@@ -149,17 +158,24 @@ which produces the images and the provenance files together as an artifact.
 
 - Switch (mxl-gsw1xx, GSW150 variant detection), LAN1/LAN2/WAN, 1 Gbps
 - 2.4 GHz AP, 5 GHz AP
-- 5 GHz repeater: STA uplink + AP on the same radio
+- 5 GHz repeater: STA uplink + AP on the same radio (HT40, default)
+- WPA3 (SAE) uplinks: the external auth request is zeroed and the AKM byte
+  order is fixed, so the SAE commit reaches the AP instead of a random address
+- 802.11r uplinks: needs `option ieee80211r '1'` on the client STA; the driver
+  prints a warning in dmesg when the AP advertises a mobility domain
+- `iw station dump` / LuCI report the real tx bitrate and rx bytes for a STA
+  vif instead of 1.0 Mbit/s and a few hundred bytes
 - TUN, WireGuard, OpenVPN, tinc
 - LuCI web interface (uhttpd + luci-base, bootstrap theme)
 
 ## Known limitations
 
-- 5 GHz is HT40 only (~300 Mbit/s PHY). VHT must stay disabled: with a VHT80
-  STA the LMAC firmware force-merges the AP vif into the STA context
-  (lmac: The AP channel should follow the sta channel), the AP stops
-  beaconing, clients discard the cached PSK and re-ask for the password, and
-  CCA/ACS loops at step 6.
+- 5 GHz runs HT40 (~300 Mbit/s PHY) by default: the build sets `vht_5g=0`
+  in the driver, because an AP and a STA on one 5 GHz radio must use the same
+  channel width. With VHT80 the LMAC firmware force-merges the AP vif into
+  the STA context (lmac: The AP channel should follow the sta channel), the
+  AP stops beaconing, clients discard the cached PSK and re-ask for the
+  password, and CCA/ACS loops at step 6.
   A different symptom of the same mismatch: with VHT disabled but htmode left
   at HT80, hostapd never brings the AP up and logs
 
@@ -168,13 +184,20 @@ which produces the images and the provenance files together as an artifact.
       Interface initialization failed
 
   VHT off is a driver capability, it does not change the configured width, so
-  radio1 has to be set explicitly:
+  radio1 is pinned to HT40 (uci-defaults does it on first boot):
 
       uci set wireless.radio1.htmode='HT40'
       uci commit wireless
 
-  The two errors above are not the same failure: the first is the firmware
-  merging a mismatched vif, the second is hostapd refusing the channel.
+  For an AP-only 5 GHz setup you can opt back into VHT80:
+
+      echo 'options sf16a18_fmac vht_5g=1' >> /etc/modules.conf
+      uci set wireless.radio1.htmode='VHT80'
+      uci commit wireless
+      reboot
+
+  Both radios must then stay at that width; do not combine a VHT80 STA
+  uplink with an AP on the same radio.
 - radio1 must use a fixed NON-DFS channel. With channel=auto the ACS picked a
   DFS channel (104/116), the AP never came up. Channels 36-48 and 149-165 are
   non-DFS. Not yet verified whether every non-DFS channel behaves the same.
@@ -188,6 +211,10 @@ which produces the images and the provenance files together as an artifact.
   travelmate then creates its own trm_uplink/trm_wwan. If the pre-configured
   STA is left in place, netifd and travelmate fight over the same radio and the
   link keeps being torn down.
+- A WPA3 client on the 5 GHz AP does not connect (upstream V5 known issue):
+  the 5 GHz firmware drops the AP's SAE reply while the 2.4 GHz firmware
+  passes it on. WPA2 clients on 5 GHz are fine. This affects the AP side, not
+  the WPA3 uplink fix above.
 - AP and STA must never share one radio with different channel widths.
 - 2.4 GHz is HT20 only.
 - 2.4 GHz VHT is disabled too (8c6241b). This is a robustness fix, not a
@@ -233,30 +260,41 @@ Keep GL.iNet U-Boot recovery (192.168.1.1 with reset held) available.
 
 ## Patches in this tree
 
-- package/network/config/wifi-scripts/.../common.uc
-  template literal -> string concatenation; ucode could not compile it,
-  so no STA vif was created.
+- package/kernel/sf_smac/.../siwifi_mod_params.c
+  `vht_5g` module parameter; it defaults to 0 in this build so the 5 GHz
+  radio stays HT40 and an AP and a STA can share it. VHT80 is opt-in.
+  2.4 GHz VHT stays disabled (8c6241b): the low-band firmware rejects the
+  VHT rate setup (`lmac[0] lb:the value of mode (4) is not right`).
 
 - package/kernel/sf_smac/.../siwifi_main.c
-  STA chanctx linked before connect; chanctx reuse without CSA;
-  width check + bounds guard in check_vif_channel_same().
+  width check and ch_index bounds guard in check_vif_channel_same(): the
+  firmware cannot run an AP and a STA at different widths on one LMAC, and
+  moving the AP into an 80 MHz STA context made it stop beaconing.
+  From V5: STA chanctx linked before connect, chanctx reuse without a CSA.
 
 - package/kernel/sf_smac/.../siwifi_utils.c
-  recover a missing chanctx; ch_idx bounds guard; skip recovery while the
-  STA has carrier; in-place chan_def resync.
+  in-place chan_def resync when the firmware narrows the width; skip chanctx
+  recovery while the STA has carrier; recover a missing chanctx.
 
-- package/kernel/sf_smac/.../siwifi_mod_params.c
-  disable VHT on 2.4 GHz (8c6241b) and on 5 GHz (62dee89); same class of bug,
-  fixed one band at a time. Without 62dee89 the 5 GHz band still advertises
-  VHT (0x038001b1) while 2.4 GHz does not (0x03800191), which is exactly the
-  state the AP+STA blocker needs.
+- package/kernel/sf_smac/.../siwifi_msg_rx.c (V5)
+  zero the external auth request and fix the AKM byte order, so WPA3/SAE
+  uplinks work; warn when an 802.11r uplink needs ieee80211r.
+
+- package/kernel/sf_smac/.../siwifi_msg_tx.c (V5)
+  take the ME config caps from the band the radio actually drives.
+
+- package/kernel/sf_smac/.../fullmac/siwifi_rx.c (V5)
+  count rx on a STA vif against its AP, so station dump shows real numbers.
 
 ## Checking a rebuilt image on a device
 
     dmesg | grep 'lb:the value of mode'    # nothing after a 2.4 GHz association
-    iw phy phy0 info | grep VHT            # nothing: VHT is off on both bands
+    cat /sys/module/sf16a18_fmac/parameters/vht_5g   # N (0, repeater default)
+    iw phy phy0 info | grep VHT            # nothing: 2.4 GHz VHT is off
+    iw phy phy1 info | grep VHT            # nothing with vht_5g=0
     iw dev phy1-sta0 link                  # 5 GHz uplink, 40 MHz, no VHT
     uci get wireless.radio1.htmode         # HT40
+    iw dev phy1-ap0 station dump | grep 'tx bitrate'  # real rate, not 1.0 Mbit/s
 
 For the DHCP path, follow the uplink coming up:
 

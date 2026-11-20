@@ -789,6 +789,7 @@ static inline int siwifi_rx_sm_connect_ind(struct siwifi_hw *siwifi_hw,
             chandef.width = sta->width;
         chandef.center_freq1 = ind->center_freq1;
         chandef.center_freq2 = ind->center_freq2;
+        siwifi_chanctx_unlink(siwifi_vif);
         siwifi_chanctx_link(siwifi_vif, ind->ch_idx, &chandef);
         memcpy(sta->mac_addr, ind->bssid.array, ETH_ALEN);
         if (ind->ch_idx == siwifi_hw->cur_chanctx) {
@@ -825,6 +826,8 @@ static inline int siwifi_rx_sm_connect_ind(struct siwifi_hw *siwifi_hw,
             } while (0);
         }
 #endif
+    } else if (!siwifi_vif->sta.ap) {
+        siwifi_chanctx_unlink(siwifi_vif);
     }
     if(SIWIFI_VIF_TYPE(siwifi_vif) == NL80211_IFTYPE_STATION){
         siwifi_vif->wds_success = 1;
@@ -904,12 +907,15 @@ static inline int siwifi_rx_sm_external_auth_required_ind(struct siwifi_hw *siwi
     siwifi_vif = siwifi_hw->vif_table[ind->vif_idx];
 #if MY_LINUX_VERSION_CODE >= KERNEL_VERSION(3, 18, 0)
     dev = siwifi_vif->ndev;
+    memset(&params, 0, sizeof(params));
     params.action = NL80211_EXTERNAL_AUTH_START;
     memcpy(params.bssid, ind->bssid.array, ETH_ALEN);
     params.ssid.ssid_len = ind->ssid.length;
     memcpy(params.ssid.ssid, ind->ssid.array,
            min_t(size_t, ind->ssid.length, sizeof(params.ssid.ssid)));
     params.key_mgmt_suite = ind->akm;
+    if ((params.key_mgmt_suite & 0x00ffffff) == 0x00ac0f00)
+        params.key_mgmt_suite = swab32(params.key_mgmt_suite);
     if ((ind->vif_idx > NX_VIRT_DEV_MAX) || !siwifi_vif->up ||
         (SIWIFI_VIF_TYPE(siwifi_vif) != NL80211_IFTYPE_STATION) ||
         cfg80211_external_auth_request(dev, &params, GFP_ATOMIC)) {

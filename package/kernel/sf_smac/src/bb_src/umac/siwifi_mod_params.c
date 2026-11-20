@@ -32,6 +32,9 @@ module_param_named(amsdu_rx_max_lb, lb_mod_param.amsdu_rx_max, int, S_IRUGO);
 module_param_named(rts_cts_change_lb, lb_mod_param.rts_cts_change, int, S_IRUGO);
 module_param_named(nss_lb, lb_mod_param.nss, int, S_IRUGO);
 #endif
+static bool vht_5g;
+module_param(vht_5g, bool, S_IRUGO);
+MODULE_PARM_DESC(vht_5g, "Advertise VHT on 5 GHz (0 keeps AP+STA on one 5 GHz radio at HT40)");
 static const struct ieee80211_regdomain siwifi_regdom = {
     .n_reg_rules = 3,
     .alpha2 = "99",
@@ -315,23 +318,12 @@ void siwifi_set_vht_capa(struct siwifi_hw *siwifi_hw, struct wiphy *wiphy)
         }
         if (!vht_cap)
             continue;
-        /*
-         * VHT cannot be used with AP+STA on one LMAC: the STA negotiates
-         * VHT80 while the firmware narrows the AP context to 40 MHz ->
-         * "The AP channel(X) should follow the sta channel(X)" -> the
-         * firmware re-links the AP vif (status=2), the AP stops beaconing,
-         * clients drop the cached PSK and CCA/ACS loops at step 6.
-         * 8c6241b did this for 2.4 GHz, 62dee89 extended it to 5 GHz.
-         */
-        if (band == NL80211_BAND_2GHZ || band == NL80211_BAND_5GHZ) {
+        if (band == NL80211_BAND_2GHZ ||
+            (band == NL80211_BAND_5GHZ && !vht_5g)) {
             vht_cap->vht_supported = false;
             continue;
         }
-        /*
-         * Unreachable while the gate above covers both bands. This is the
-         * enablement for a band that is not gated; re-enabling one also
-         * needs the vht_supported = true assignment (see 62dee89^).
-         */
+        vht_cap->vht_supported = true;
         if (siwifi_hw->mod_params->use_80 && band == NL80211_BAND_5GHZ)
             bw_max = PHY_CHNL_BW_80;
         else if (siwifi_hw->mod_params->use_2040)

@@ -876,14 +876,6 @@ int siwifi_send_me_config_req(struct siwifi_hw *siwifi_hw)
     uint8_t *ht_mcs = NULL;
     int i, band;
     SIWIFI_DBG(SIWIFI_FN_ENTRY_STR);
-    /*
-     * Both bands are registered on every wiphy (siwifi_main.c), so reading
-     * the two bands back to back let 5 GHz win unconditionally: the low band
-     * radio was configured with the high band caps. siwifi_set_ht_capa()
-     * copies the HT caps to both bands and VHT is gated on both, so what is
-     * sent today does not change; selecting by the radio's own band only
-     * stops the result from depending on registration order.
-     */
     band = siwifi_hw->mod_params->is_hb ? NL80211_BAND_5GHZ
                                         : NL80211_BAND_2GHZ;
     if (!wiphy->bands[band])

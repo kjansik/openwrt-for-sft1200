@@ -586,7 +586,6 @@ static int siwifi_check_vif_channel_same(struct siwifi_vif *vif, u8 ch_idx,
         if (vif_tmp == vif_sta){
             continue;
         }
-        /* ch_index == SIWIFI_CH_NOT_SET (0xFF) by byl out-of-bounds */
         if (vif_tmp->ch_index >= NX_CHAN_CTXT_CNT) {
             continue;
         }
@@ -594,13 +593,6 @@ static int siwifi_check_vif_channel_same(struct siwifi_vif *vif, u8 ch_idx,
         if (ctxt2->chan_def.chan == NULL || chandef_sta->chan == NULL) {
             continue;
         }
-
-        /*
-         * Kanal sa moze rovnat a sirka nie. Firmware na jednom LMAC nezvlada
-         * 80 MHz + 40 MHz sucasne a kontext si zuzi. Prelinkovanie vifu do
-         * kontextu s inou sirkou vrati status=2 (linked, chandef mismatch),
-         * AP prestane beaconovat a klienti zahodia cached PSK.
-         */
         if (ctxt2->chan_def.width != chandef_sta->width) {
             continue;
         }
@@ -1483,6 +1475,7 @@ static int siwifi_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
     struct siwifi_vif *siwifi_vif = netdev_priv(dev);
     struct sm_connect_cfm sm_connect_cfm;
     int error = 0;
+    bool prelinked;
     SIWIFI_DBG(SIWIFI_FN_ENTRY_STR);
     if (sme->auth_type == NL80211_AUTHTYPE_SHARED_KEY && sme->key)
     {
@@ -1502,21 +1495,29 @@ static int siwifi_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
         return -EINVAL;
     }
 #endif
-    /*
-     * STA vif musi mat lokalny chanctx PRED odoslanim connect requestu,
-     * inak je TX fronta zastavena (SIWIFI_TXQ_STOP_CHAN) a auth ram sa
-     * nikdy neodosle -> firmware sa nepripoji a SM_CONNECT_IND nepride.
-     * Kanal pozname z BSS najdeneho pri skene (sme->channel).
-     */
-    if (sme->channel && (siwifi_vif->ch_index == SIWIFI_CH_NOT_SET)) {
+    if (sme->channel && sme->crypto.n_akm_suites) {
+        const u8 *bssid = sme->bssid ? sme->bssid : sme->bssid_hint;
+        struct cfg80211_bss *bss;
+        u32 akm = sme->crypto.akm_suites[0];
+
+        bss = cfg80211_get_bss(wiphy, sme->channel, bssid, sme->ssid,
+                               sme->ssid_len, IEEE80211_BSS_TYPE_ESS,
+                               IEEE80211_PRIVACY_ANY);
+        if (bss) {
+            if (akm != WLAN_AKM_SUITE_FT_PSK && akm != WLAN_AKM_SUITE_FT_OVER_SAE &&
+                akm != WLAN_AKM_SUITE_FT_8021X &&
+                ieee80211_bss_get_ie(bss, WLAN_EID_MOBILITY_DOMAIN))
+                netdev_warn(dev, "AP uses 802.11r, set ieee80211r=1 on this STA or the AP will reject it\n");
+            cfg80211_put_bss(wiphy, bss);
+        }
+    }
+    prelinked = sme->channel && (siwifi_vif->ch_index == SIWIFI_CH_NOT_SET);
+    if (prelinked) {
         struct cfg80211_chan_def chandef;
         struct siwifi_chanctx *ctxt;
         u8 ch_idx;
         bool reused = false;
 
-        /* reuse a chanctx on the same centre freq (typically the AP vif) and
-         * link it with a NULL chandef: chanctx_link() then skips
-         * check_vif_channel_same() and no CSA is sent to the AP. */
         for (ch_idx = 0; ch_idx < NX_CHAN_CTXT_CNT; ch_idx++) {
             ctxt = &siwifi_hw->chanctx_table[ch_idx];
             if (ctxt->chan_def.chan &&
@@ -1543,8 +1544,11 @@ static int siwifi_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
             }
         }
     }
-    if ((error = siwifi_send_sm_connect_req(siwifi_hw, siwifi_vif, sme, &sm_connect_cfm)))
+    if ((error = siwifi_send_sm_connect_req(siwifi_hw, siwifi_vif, sme, &sm_connect_cfm))) {
+        if (prelinked)
+            siwifi_chanctx_unlink(siwifi_vif);
         return error;
+    }
     switch (sm_connect_cfm.status)
     {
         case CO_OK:
@@ -1558,6 +1562,8 @@ static int siwifi_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
             break;
         default:
             error = -EIO;
+            if (prelinked)
+                siwifi_chanctx_unlink(siwifi_vif);
             break;
     }
     return error;
@@ -2903,11 +2909,17 @@ tag:
  if (found_sta->stats.tx_bytes) {
   sinfo->tx_bytes = found_sta->stats.tx_bytes;
   sinfo->tx_packets = found_sta->stats.tx_packets;
-  sinfo->tx_retries = siwifi_hw->stats.tx_retry;
-  sinfo->tx_failed = siwifi_hw->stats.tx_failed;
+  sinfo->tx_failed = found_sta->stats.tx_failed;
   if (SIWIFI_VIF_TYPE(siwifi_vif) == NL80211_IFTYPE_AP || SIWIFI_VIF_TYPE(siwifi_vif) == NL80211_IFTYPE_STATION){
-            r_cfg = (union siwifi_rate_ctrl_info *)(&(found_sta->stats.last_tx_rate_config));
-   mcs_index = (union siwifi_mcs_index *)(&(found_sta->stats.last_tx_rate_config));
+   u32 rate_cfg = found_sta->stats.last_tx_rate_config;
+   if (!rate_cfg) {
+    struct me_rc_stats_cfm rc_cfm;
+    if (!siwifi_send_me_rc_stats(siwifi_hw, found_sta->sta_idx, &rc_cfm) &&
+        rc_cfm.no_samples && rc_cfm.retry_step_idx[0] < ARRAY_SIZE(rc_cfm.rate_stats))
+     rate_cfg = rc_cfm.rate_stats[rc_cfm.retry_step_idx[0]].rate_config;
+   }
+            r_cfg = (union siwifi_rate_ctrl_info *)&rate_cfg;
+   mcs_index = (union siwifi_mcs_index *)&rate_cfg;
    if (r_cfg->formatModTx == FORMATMOD_NON_HT || \
      r_cfg->formatModTx == FORMATMOD_NON_HT_DUP_OFDM){
                 sinfo->txrate.legacy = siwifi_calculate_legrate(mcs_index->legacy & 0xF, 1);
@@ -2957,7 +2969,6 @@ tag:
   BIT(NL80211_STA_INFO_SIGNAL_AVG) |
   BIT(NL80211_STA_INFO_TX_BYTES64) |
   BIT(NL80211_STA_INFO_TX_PACKETS) |
-  BIT(NL80211_STA_INFO_TX_RETRIES) |
   BIT(NL80211_STA_INFO_TX_FAILED) |
   BIT(NL80211_STA_INFO_TX_BITRATE) |
   BIT(NL80211_STA_INFO_RX_BITRATE) |
