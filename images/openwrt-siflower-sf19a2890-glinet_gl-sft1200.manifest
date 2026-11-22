@@ -1,5 +1,5 @@
 apk-mbedtls - 3.0.5-r3
-base-files - 1~3952e04
+base-files - 1~3a85b49
 busybox - 1.37.0-r6
 ca-bundle - 20260816-r1
 cgi-io - 2026.07.21~31cb3c89-r1
@@ -55,7 +55,7 @@ kmod-phylink - 6.12.112-r1
 kmod-ppp - 6.12.112-r1
 kmod-pppoe - 6.12.112-r1
 kmod-pppox - 6.12.112-r1
-kmod-sf_smac - 6.12.112-r1
+kmod-sf_smac - 6.12.112-r2
 kmod-slhc - 6.12.112-r1
 kmod-tun - 6.12.112-r1
 kmod-udptunnel4 - 6.12.112-r1

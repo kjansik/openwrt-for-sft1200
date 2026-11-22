@@ -65,12 +65,23 @@ hashes (squashfs timestamps), so compare `*.manifest`, `config.buildinfo`,
 ### What the released image says about itself
 
 `/etc/openwrt_release` inside the published rootfs reports
-`DISTRIB_REVISION='r0-0fdfe4f'` and `DISTRIB_DESCRIPTION='OpenWrt 25.12-SNAPSHOT
-r0-0fdfe4f'`, and `images/version.buildinfo` records the same revision. The
-images were built from a clean tree at `0fdfe4f`; the release tag points at a
-later commit that only adds the images and documentation, so the generated
-revision lags the tag by design. With the provenance files published next to
-the images, that string is no longer the only trace of the source tree.
+`DISTRIB_REVISION='r0-3a85b49'` and `DISTRIB_DESCRIPTION='OpenWrt 25.12-SNAPSHOT
+r0-3a85b49'`, and `images/version.buildinfo` records the same revision.
+
+That string does not name the commit the images were built from.
+`scripts/getver.sh` calls `git describe --tags --match 'v*'` and counts commits
+against the upstream branch the tree tracks; the `sync` branch carries local
+commits upstream does not have, so the counter falls back to `r0-` and the
+revision names the merge base `3a85b49` (the v5 release) rather than the tip.
+At build time `git describe` printed `v5-sft1200-25.12-2-g370d9e2`, two commits
+past the v5 tag. Only the label is stale, not the contents: the images contain
+the VHT80/flow-offload defaults described above, and they were verified on
+hardware.
+
+So use the provenance files, not the revision string, to identify a release:
+`images/*.manifest`, `config.buildinfo`, `feeds.buildinfo` and
+`version.buildinfo` come from the build that produced the images, and the tag
+points at a commit whose parent is exactly the source that was built.
 
 OpenWrt 25.12 image for the GL-SFT1200, including the driver and script fixes
 needed to use it as a travel router with a working 5 GHz repeater.
