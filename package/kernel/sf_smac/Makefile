@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sf_smac
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/kernel.mk
@@ -74,6 +74,15 @@ SF_UMAC_TYPE=fmac
 define KernelPackage/sf_smac/description
  Kernel module to sf16a18 smac && rf.
 endef
+
+# This build ships 5 GHz VHT80. The ch_switch guard in siwifi_main.c makes an
+# AP and a STA on one 5 GHz radio safe at that width, so the parameter is on by
+# default. MODPARAMS ends up in the autoload file the package installs
+# (/etc/modules.d/0-sf_smac), which means kmodloader passes it on every boot,
+# for a fresh flash and for a sysupgrade alike; /etc/modules.conf stays the
+# place to override it (options sf16a18_fmac vht_5g=0 turns the old HT40
+# behaviour back on).
+MODPARAMS.sf16a18_fmac:=vht_5g=1
 
 NOSTDINC_FLAGS := \
 	$(KERNEL_NOSTDINC_FLAGS) \

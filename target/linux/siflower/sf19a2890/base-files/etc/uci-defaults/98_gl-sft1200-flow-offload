@@ -1,0 +1,22 @@
+#!/bin/sh
+#
+# GL.iNet GL-SFT1200 (Opal): software flow offloading on by default.
+#
+# The forward path (LAN <-> WAN, br-lan <-> the 5 GHz STA uplink) went through
+# conntrack on every packet and capped a 1x1 phone at 60/80 Mbit/s. With the
+# firewall flowtable the same client measured 127/159 Mbit/s, twice. Router-
+# local traffic is unaffected (it does not traverse the forward hook), and
+# hardware offload stays off: this SoC has no usable HNAT in this config.
+#
+# Only set the option while it is still unset, so a sysupgrade keeps whatever
+# the user configured afterwards (including a deliberate 0).
+
+defs='firewall.@defaults[0]'
+
+[ -n "$(uci -q get "$defs")" ] || exit 0
+[ -z "$(uci -q get "$defs.flow_offloading")" ] || exit 0
+
+uci set "$defs.flow_offloading=1"
+uci commit firewall
+
+exit 0

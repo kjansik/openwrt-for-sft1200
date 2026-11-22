@@ -74,7 +74,19 @@ jobs:
             'vht_5g gate: 5 GHz VHT can be turned off for AP+STA'
           check package/kernel/sf_smac/src/bb_src/umac/siwifi_mod_params.c \
             'static bool vht_5g;' \
-            'vht_5g defaults to 0 in this build (HT40 5 GHz repeater)'
+            'vht_5g module parameter still exists'
+          check package/kernel/sf_smac/Makefile \
+            'MODPARAMS.sf16a18_fmac:=vht_5g=1' \
+            'the package turns vht_5g on for the 5 GHz AP+STA default'
+          check target/linux/siflower/sf19a2890/base-files/etc/uci-defaults/99_gl-sft1200-wifi \
+            'uci set "wireless.radio1.htmode=VHT80"' \
+            'image default for radio1 is VHT80'
+          check target/linux/siflower/sf19a2890/base-files/etc/uci-defaults/99_gl-sft1200-wifi \
+            'has_custom_iface "$radio" && continue' \
+            'first-boot script leaves a configured radio alone after sysupgrade'
+          check target/linux/siflower/sf19a2890/base-files/etc/uci-defaults/98_gl-sft1200-flow-offload \
+            "uci set \"\$defs.flow_offloading=1\"" \
+            'firewall flow offloading is on by default'
           check package/kernel/sf_smac/src/bb_src/umac/fullmac/siwifi_msg_rx.c \
             'memset(&params, 0, sizeof(params));' \
             'external auth request is zeroed (WPA3 uplink)'

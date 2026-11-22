@@ -4,24 +4,25 @@
 
 ## Download
 
-Release `v5-sft1200-25.12`, built from source commit `3952e04` (the release
-commit only adds the images and this documentation). Both images and the build
+Release `v6-sft1200-25.12`. The images in `images/` were built from the commit
+the tag is based on (`git rev-parse v6-sft1200-25.12^`); the tagged commit
+itself only adds the images and this documentation. Both images and the build
 provenance are in `images/`; the release page points at the same tag:
 
-https://codeberg.org/kjansik/openwrt-for-sft1200/releases/tag/v5-sft1200-25.12
+https://codeberg.org/kjansik/openwrt-for-sft1200/releases/tag/v6-sft1200-25.12
 
 - sysupgrade.tar (from a running OpenWrt):
-  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v5-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-sysupgrade.tar
+  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v6-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-sysupgrade.tar
 - factory.img (U-Boot recovery only):
-  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v5-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-factory.img
+  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v6-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-factory.img
 - checksums and provenance:
-  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v5-sft1200-25.12/images/SHA256SUMS
+  https://codeberg.org/kjansik/openwrt-for-sft1200/raw/tag/v6-sft1200-25.12/images/SHA256SUMS
   (`*.manifest`, `config.buildinfo`, `feeds.buildinfo`, `version.buildinfo`
   are published next to the images)
 
 For a frozen link that never moves even if the tag is ever re-pointed, swap
-`tag/v4-sft1200-25.12` for `commit/<sha>`, using the full SHA that
-`git rev-parse v4-sft1200-25.12` prints: `raw/commit/<sha>/...` returns the
+`tag/v6-sft1200-25.12` for `commit/<sha>`, using the full SHA that
+`git rev-parse v6-sft1200-25.12` prints: `raw/commit/<sha>/...` returns the
 same bytes.
 
 v2 shipped neither `luci-base` nor `uhttpd` because the LuCI feed was missing
@@ -36,8 +37,16 @@ fixes, the 802.11r hint, the chanctx leak/reconnect fixes and the real station
 statistics. It does not take the `extras-oc-not-recommended` branch: no CPU
 overclock, no packet steering, no HNAT changes. Only the two 5 GHz repeater
 pieces of that branch are included, as reviewable edits: the `vht_5g` module
-parameter (default 0 here) and the channel-width guard plus in-place chanctx
-resync. travelmate, tinc, WireGuard, LuCI and the provenance files stay.
+parameter and the channel-width guard plus in-place chanctx resync.
+travelmate, tinc, WireGuard, LuCI and the provenance files stay.
+
+v6 turns the 5 GHz radio to VHT80 and leaves it there: `vht_5g=1` is now the
+package default (`/etc/modules.d/0-sf_smac`), `siwifi_main.c` no longer
+reports a phantom channel switch when the LMAC merges the AP into the STA's
+80 MHz context, and the image defaults radio1 to `htmode=VHT80` on channel 36.
+It also enables the firewall flowtable on first boot, and the first-boot
+script stopped resetting a configured radio, which used to drop radio1 back to
+HT40 after every sysupgrade.
 
 Verify before flashing: download the two images, the four provenance files and
 `images/SHA256SUMS` from the same ref, put them in one directory and run
@@ -158,7 +167,7 @@ which produces the images and the provenance files together as an artifact.
 
 - Switch (mxl-gsw1xx, GSW150 variant detection), LAN1/LAN2/WAN, 1 Gbps
 - 2.4 GHz AP, 5 GHz AP
-- 5 GHz repeater: STA uplink + AP on the same radio (HT40, default)
+- 5 GHz repeater: STA uplink + AP on the same radio, both at 80 MHz (default)
 - WPA3 (SAE) uplinks: the external auth request is zeroed and the AKM byte
   order is fixed, so the SAE commit reaches the AP instead of a random address
 - 802.11r uplinks: needs `option ieee80211r '1'` on the client STA; the driver
@@ -168,39 +177,73 @@ which produces the images and the provenance files together as an artifact.
 - TUN, WireGuard, OpenVPN, tinc
 - LuCI web interface (uhttpd + luci-base, bootstrap theme)
 
+## Measured throughput
+
+Single client unless a row says otherwise; 5 GHz repeater (VHT80 AP + VHT80
+STA on radio1) with the wired WAN also plugged in.
+
+| path | result |
+|---|---|
+| Opal to notebook, wired, L2 through the main router | 395 Mbit/s |
+| Opal to notebook, 5 GHz Wi-Fi uplink | 102 Mbit/s |
+| Opal to internet, wired WAN | 64 Mbit/s |
+| Opal to internet, 5 GHz Wi-Fi uplink | 72 Mbit/s |
+| Opal to internet, 8 parallel streams | 58 Mbit/s (the ceiling, not per flow) |
+| phone speedtest, before / after flow offload | 60/80 -> 127/159 Mbit/s |
+| main router alone (curl) | 129 Mbit/s |
+
+The last two rows are what identified the bottleneck. The link was fine: WAN
+1 Gbit/s full duplex, 0 % loss, RTT 3.8 ms, MTU 1500, no shaping and no nft
+limits on the main router, CPU ~90 % idle during transfers. The cost was the
+forward path through conntrack, which the firewall flowtable removes; that is
+why the image enables `firewall.@defaults[0].flow_offloading` on first boot
+(see uci-defaults). Router-local traffic does not use the forward hook, so
+downloading to the router itself is unaffected.
+
+The remaining ceiling in the phone rows is the phone, a 1x1 client (433/325
+Mbit/s PHY). A 2x2 client is the measurement still missing here.
+
 ## Known limitations
 
-- 5 GHz runs HT40 (~300 Mbit/s PHY) by default: the build sets `vht_5g=0`
-  in the driver, because an AP and a STA on one 5 GHz radio must use the same
-  channel width. With VHT80 the LMAC firmware force-merges the AP vif into
-  the STA context (lmac: The AP channel should follow the sta channel), the
-  AP stops beaconing, clients discard the cached PSK and re-ask for the
-  password, and CCA/ACS loops at step 6.
-  A different symptom of the same mismatch: with VHT disabled but htmode left
-  at HT80, hostapd never brings the AP up and logs
+- 5 GHz runs VHT80 (~867 Mbit/s PHY, 2x2) by default, with the AP and the STA
+  uplink on that one radio. Two things make that work. The width guard and the
+  in-place chanctx resync keep both vifs in one 80 MHz context, and
+  `siwifi_main.c` no longer calls `cfg80211_ch_switch_notify()` when the merge
+  does not change the chandef. That notification made hostapd re-apply the
+  BSS: clients discarded the cached PSK and re-asked for the passphrase, the
+  AP stopped beaconing while it restarted, and CCA/ACS looped at step 6.
+  Soak test with the guard: 30 s, beacons steady at ~9.8/s, no
+  "should follow" and no "cca channel switch disabled" messages.
+
+  What still does not work is changing the 5 GHz uplink or running
+  `wifi reload` in a live boot. The driver removes phy1-sta0 and phy1-ap0 and
+  cannot create them again in that boot:
+
+      netifd: radio1 (…): command failed: Not supported (-122)
+      hostapd: Could not read interface phy1-ap0 flags: No such device
+      hostapd: nl80211 driver initialization failed
+
+  `wifi down/up radio1` does not recover it, only a reboot does. So: apply the
+  uplink change, then reboot.
+
+  To go back to the old HT40 behaviour (for example because your uplink AP
+  only does 40 MHz):
+
+      echo 'options sf16a18_fmac vht_5g=0' >> /etc/modules.conf
+      uci set wireless.radio1.htmode='HT40'
+      uci commit wireless
+      reboot
+
+  The gate is in the driver capability, not only in hostapd: with
+  `vht_5g=0` and htmode left at VHT80 hostapd never brings the AP up and logs
 
       nl80211: kernel reports: (extension) channel is disabled
       Could not set channel for kernel driver
       Interface initialization failed
-
-  VHT off is a driver capability, it does not change the configured width, so
-  radio1 is pinned to HT40 (uci-defaults does it on first boot):
-
-      uci set wireless.radio1.htmode='HT40'
-      uci commit wireless
-
-  For an AP-only 5 GHz setup you can opt back into VHT80:
-
-      echo 'options sf16a18_fmac vht_5g=1' >> /etc/modules.conf
-      uci set wireless.radio1.htmode='VHT80'
-      uci commit wireless
-      reboot
-
-  Both radios must then stay at that width; do not combine a VHT80 STA
-  uplink with an AP on the same radio.
 - radio1 must use a fixed NON-DFS channel. With channel=auto the ACS picked a
   DFS channel (104/116), the AP never came up. Channels 36-48 and 149-165 are
-  non-DFS. Not yet verified whether every non-DFS channel behaves the same.
+  non-DFS; the image defaults to 36, the bottom of the VHT80 block that was
+  tested. Not yet verified whether every non-DFS channel behaves the same.
 - travelmate works on both bands. Before enabling it, remove the STA vif and the
   wwan interface that ship in this build:
 
@@ -261,16 +304,23 @@ Keep GL.iNet U-Boot recovery (192.168.1.1 with reset held) available.
 ## Patches in this tree
 
 - package/kernel/sf_smac/.../siwifi_mod_params.c
-  `vht_5g` module parameter; it defaults to 0 in this build so the 5 GHz
-  radio stays HT40 and an AP and a STA can share it. VHT80 is opt-in.
-  2.4 GHz VHT stays disabled (8c6241b): the low-band firmware rejects the
-  VHT rate setup (`lmac[0] lb:the value of mode (4) is not right`).
+  `vht_5g` module parameter (from V5's extras branch): gates 5 GHz VHT and the
+  widths the driver advertises. The kernel default stays 0; this package turns
+  it on with `MODPARAMS.sf16a18_fmac:=vht_5g=1`, which OpenWrt writes into the
+  autoload file `/etc/modules.d/0-sf_smac`, so kmodloader passes it on every
+  boot for a fresh flash and a sysupgrade alike. 2.4 GHz VHT stays disabled
+  (8c6241b): the low-band firmware rejects the VHT rate setup
+  (`lmac[0] lb:the value of mode (4) is not right`).
 
 - package/kernel/sf_smac/.../siwifi_main.c
   width check and ch_index bounds guard in check_vif_channel_same(): the
   firmware cannot run an AP and a STA at different widths on one LMAC, and
   moving the AP into an 80 MHz STA context made it stop beaconing.
   From V5: STA chanctx linked before connect, chanctx reuse without a CSA.
+  On top of that, the merge no longer reports itself: the
+  `cfg80211_ch_switch_notify()` call is skipped when the target chandef is
+  identical to the one the vif already runs on, because the notification made
+  hostapd re-apply the BSS (clients lost the cached PSK, beacons stopped).
 
 - package/kernel/sf_smac/.../siwifi_utils.c
   in-place chan_def resync when the firmware narrows the width; skip chanctx
@@ -289,11 +339,13 @@ Keep GL.iNet U-Boot recovery (192.168.1.1 with reset held) available.
 ## Checking a rebuilt image on a device
 
     dmesg | grep 'lb:the value of mode'    # nothing after a 2.4 GHz association
-    cat /sys/module/sf16a18_fmac/parameters/vht_5g   # N (0, repeater default)
+    cat /sys/module/sf16a18_fmac/parameters/vht_5g   # Y (1, VHT80 default)
+    cat /etc/modules.d/0-sf_smac           # ... sf16a18_fmac vht_5g=1
     iw phy phy0 info | grep VHT            # nothing: 2.4 GHz VHT is off
-    iw phy phy1 info | grep VHT            # nothing with vht_5g=0
-    iw dev phy1-sta0 link                  # 5 GHz uplink, 40 MHz, no VHT
-    uci get wireless.radio1.htmode         # HT40
+    iw phy phy1 info | grep VHT            # VHT Capabilities, 80 MHz
+    iw dev phy1-sta0 link                  # 5 GHz uplink, 80 MHz, VHT-NSS2
+    uci get wireless.radio1.htmode         # VHT80
+    uci get firewall.@defaults[0].flow_offloading   # 1
     iw dev phy1-ap0 station dump | grep 'tx bitrate'  # real rate, not 1.0 Mbit/s
 
 For the DHCP path, follow the uplink coming up:
