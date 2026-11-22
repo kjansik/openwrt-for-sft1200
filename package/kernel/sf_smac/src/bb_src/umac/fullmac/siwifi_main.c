@@ -596,7 +596,17 @@ static int siwifi_check_vif_channel_same(struct siwifi_vif *vif, u8 ch_idx,
         if (ctxt2->chan_def.width != chandef_sta->width) {
             continue;
         }
-        cfg80211_ch_switch_notify(vif_tmp->ndev, chandef_sta, 0);
+        /*
+         * The LMAC already merged this vif onto the STA channel, and when
+         * the target chandef is the one the vif is running on there is no
+         * switch to announce.  Reporting one anyway makes hostapd re-apply
+         * the BSS: clients drop the cached PSK and re-ask for the
+         * passphrase, and the AP stops beaconing while it restarts.  That
+         * is the VHT80 repeater failure, so keep the chanctx resync but
+         * skip the notification when nothing changes.
+         */
+        if (!cfg80211_chandef_identical(&ctxt2->chan_def, chandef_sta))
+            cfg80211_ch_switch_notify(vif_tmp->ndev, chandef_sta, 0);
         siwifi_chanctx_unlink(vif_tmp);
         vif_tmp->ch_index = sta_ch_idx;
         ctxt_sta->count++;
