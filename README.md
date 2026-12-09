@@ -36,6 +36,9 @@ URL shapes differ per host: GitHub serves `raw.githubusercontent.com/<owner>/<re
 while `raw/tag/...` is the Forgejo shape and does not exist here. For a link that
 never moves, replace the tag with a commit SHA.
 
+Previous release: [`v4-sft1200-25.12`](https://github.com/kjansik/openwrt-for-sft1200/tree/v4-sft1200-25.12/images)
+— kept as it was released, for images already downloaded from it.
+
 ## What this is
 
 OpenWrt 25.12 for the SFT1200 (target `siflower/sf19a2890`, device
