@@ -8,10 +8,10 @@
 | | Codeberg (canonical) | GitHub (this mirror) |
 |---|---|---|
 | branches | `main` (upstream snapshot), `sync` (build) | `github-mirror` only |
-| tags | yes | same tags, same commits |
-| CI | `.forgejo/workflows/*` | `.github/workflows/sft1200-consistency.yml` |
+| tags | yes | same tag names, mirror commits (no `.github/workflows/`) |
+| CI | `.forgejo/workflows/*` | none — this mirror runs no GitHub Actions |
 | issues, pull requests | yes | no — report on Codeberg |
-| releases | canonical | convenience copy of the same notes |
+| releases | canonical, with the image assets | none yet — `README.md` links to the Codeberg assets |
 
 `main` and `sync` are deliberately not mirrored as branches:
 
@@ -23,19 +23,19 @@
   runs them because `.forgejo/workflows/` takes precedence; GitHub would run
   every one of them on push.
 
-So the mirror branch carries the port's content plus a trimmed `.github/`.
+So the mirror branch carries the port's content with `.github/workflows/` removed.
 
 ## Default branch and Actions
 
 `github-mirror` must be the repository's **default branch** (Settings →
-General → Default branch), for two reasons:
+General → Default branch), so the front page shows this port rather than an
+empty `main`.
 
-- the front page then shows this port rather than an empty `main`;
-- GitHub registers workflows only from the default branch, so with the default
-  left on a non-existent `main` the Actions tab stays empty and the
-  consistency gate never appears. Once the default is switched, the workflow is
-  registered and can be run from the Actions tab (`workflow_dispatch`), or it
-  runs on the next push.
+This mirror deliberately runs **no GitHub Actions**. Every workflow under
+`.github/workflows/` was dropped for that reason, so a push here starts no job.
+If the consistency gate is ever wanted on GitHub, its ported version is in
+history (`git show 9399f58:.github/workflows/sft1200-consistency.yml`); putting
+it back means Actions starts running on every push again.
 
 ## Refreshing the mirror
 
@@ -45,22 +45,19 @@ General → Default branch), for two reasons:
     git push github --tags        # only when a release tag was added
 
 `git merge sync` is expected to stay conflict-free: the branch edits only
-`README.md`, `MIRROR.md` and `.github/`. If `sync` changes `README.md` (it is the
+`README.md` and `MIRROR.md`, and drops `.github/workflows/`. If `sync` changes `README.md` (it is the
 upstream OpenWrt readme there, with a port banner on top), the conflict is on
 this file pair only — keep the mirror version.
 
 ## What differs from the Codeberg tree
 
-- `.github/` is trimmed: upstream workflows, issue templates for
-  bugs.openwrt.org, the labeler, `formalities.json`, `llm-review-rules.md`,
-  the pull request template and the funding file are removed. They describe
-  upstream OpenWrt's process, not this port.
-- `.github/workflows/sft1200-consistency.yml` is the Codeberg consistency job
-  ported to `ubuntu-latest`; it checks the same five things (image hashes,
-  config packages, patched lines with their content, case collisions,
-  `.gitattributes`).
+- `.github/` is removed: upstream workflows, the ported consistency job, issue
+  templates for bugs.openwrt.org, the labeler, `formalities.json`,
+  `llm-review-rules.md`, the pull request template and the funding file. They
+  describe upstream OpenWrt's process, not this port — and the workflows would
+  fire on every push here, which this mirror does not want.
 - `.forgejo/workflows/` is kept for reference. GitHub ignores it; it is what
-  runs on Codeberg.
+  runs on Codeberg, including the consistency job whose GitHub port was dropped.
 - `README.md` is rewritten for GitHub. The Codeberg front page keeps the
   upstream OpenWrt README under a port banner.
 - `README.sft1200.md` is shared verbatim with Codeberg. Its release links and
