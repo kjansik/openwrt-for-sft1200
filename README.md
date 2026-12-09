@@ -8,21 +8,25 @@
 > [MIRROR.md](MIRROR.md) for how it is kept in step and where to report bugs.
 >
 > Only the `github-mirror` branch is maintained here. Upstream `main` and the
-> integration branch `sync` stay on Codeberg. The tags are the same tags, so a
-> tag resolves to the same commit on both hosts.
+> integration branch `sync` stay on Codeberg. Tags carry the same names as on
+> Codeberg but not the same commits: the mirror drops `.github/workflows/`, the
+> `v1`-`v4` tags predate this branch and point at earlier commits, and
+> `v5-sft1200-25.12` exists only on Codeberg.
 
-## Download — release `v4-sft1200-25.12`
+## Download — release `v6-sft1200-25.12`
 
-Built from source commit `0fdfe4f` (the release commit only adds the images and
-the documentation). Provenance — `*.manifest`, `config.buildinfo`,
-`feeds.buildinfo`, `version.buildinfo`, `SHA256SUMS` — sits next to the images.
+Images and provenance — `*.manifest`, `config.buildinfo`, `feeds.buildinfo`,
+`version.buildinfo`, `SHA256SUMS` — are committed under `images/` at this tag.
+The release notes (what changed since v5, and why `/etc/openwrt_release` reads
+`r0-3a85b49` rather than the built commit) are on Codeberg:
+<https://codeberg.org/kjansik/openwrt-for-sft1200/releases/tag/v6-sft1200-25.12>
 
 - sysupgrade.tar (from a running OpenWrt):
-  https://raw.githubusercontent.com/kjansik/openwrt-for-sft1200/v4-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-sysupgrade.tar
+  https://raw.githubusercontent.com/kjansik/openwrt-for-sft1200/v6-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-sysupgrade.tar
 - factory.img (U-Boot recovery only):
-  https://raw.githubusercontent.com/kjansik/openwrt-for-sft1200/v4-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-factory.img
+  https://raw.githubusercontent.com/kjansik/openwrt-for-sft1200/v6-sft1200-25.12/images/openwrt-siflower-sf19a2890-glinet_gl-sft1200-squashfs-factory.img
 - checksums:
-  https://raw.githubusercontent.com/kjansik/openwrt-for-sft1200/v4-sft1200-25.12/images/SHA256SUMS
+  https://raw.githubusercontent.com/kjansik/openwrt-for-sft1200/v6-sft1200-25.12/images/SHA256SUMS
 
 Verify before flashing: download the two images, the four provenance files and
 `SHA256SUMS` from the same ref, put them in one directory and run
